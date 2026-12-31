@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#111827" />
+  <title>ApCsel Flashcards</title>
+  <style>
+    :root { --bg:#0f172a; --card:#1e293b; --text:#f8fafc; --muted:#94a3b8; --accent:#38bdf8; --ok:#22c55e; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin:0; background:var(--bg); color:var(--text); min-height:100dvh; display:flex; flex-direction:column; padding:16px; gap:14px; }
+    header { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+    h1 { font-size:1.1rem; margin:0; }
+    .controls { display:flex; gap:8px; flex-wrap:wrap; }
+    input, select, button { background:var(--card); color:var(--text); border:1px solid #334155; border-radius:10px; padding:10px 12px; font-size:0.95rem; }
+    input { flex:1; min-width:180px; }
+    .progress { font-size:0.85rem; color:var(--muted); }
+    .stage { perspective:1000px; flex:1; display:flex; align-items:center; justify-content:center; min-height:280px; }
+    .card { width:100%; max-width:560px; min-height:260px; background:var(--card); border:1px solid #334155; border-radius:18px; padding:24px; display:flex; flex-direction:column; justify-content:space-between; cursor:pointer; transition:transform .2s; }
+    .card:active { transform:scale(0.99); }
+    .tag { font-size:0.75rem; color:var(--accent); text-transform:uppercase; letter-spacing:.06em; }
+    .name { font-size:1.6rem; font-weight:700; margin:12px 0; }
+    .desc { font-size:1.05rem; line-height:1.5; color:#e2e8f0; }
+    .hint { font-size:0.85rem; color:var(--muted); }
+    .nav { display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; max-width:560px; width:100%; margin:0 auto; }
+    button.primary { background:var(--accent); color:#0f172a; font-weight:700; border:none; }
+    button.done { border-color:var(--ok); color:var(--ok); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>ApCsel Személyek</h1>
+    <div class="progress" id="progress"></div>
+  </header>
+
+  <div class="controls">
+    <input id="search" type="search" placeholder="Keresés névre vagy leírásra..." />
+    <select id="group">
+      <option value="all">Összes csoport</option>
+      <option value="Apostolok">Apostolok & ősegyház</option>
+      <option value="Misszió">Diakónusok & misszió</option>
+      <option value="Pál">Pál & munkatársai</option>
+      <option value="Róma">Rómaiak & ellenfelek</option>
+    </select>
+  </div>
+
+  <div class="stage">
+    <div class="card" id="card">
+      <div>
+        <div class="tag" id="tag"></div>
+        <div class="name" id="front"></div>
+        <div class="desc" id="back" style="display:none;"></div>
+      </div>
+      <div class="hint" id="hint">Koppints a kártyára a megfordításhoz</div>
+    </div>
+  </div>
+
+  <div class="nav">
+    <button id="prev">← Előző</button>
+    <button id="mark">Megtanultam</button>
+    <button class="primary" id="next">Következő →</button>
+  </div>
+
+  <script>
+    const CARDS = [
+      { g:"Apostolok", q:"Jézus Krisztus", a:"Feltámadása után 40 napig megjelent, megígérte a Szentlelket, majd felment a mennybe (ApCsel 1)." },
+      { g:"Apostolok", q:"Péter (Simon Péter)", a:"Pünkösdi szónok, meggyógyítja a bénát, látomás után megkereszteli Kornéliust." },
+      { g:"Apostolok", q:"János (Zebedeus fia)", a:"Apostol, Péter állandó társa a korai fejezetekben." },
+      { g:"Apostolok", q:"Jakab (Zebedeus fia)", a:"Apostol, az első vértanú apostol; Heródes Agrippa I. kivégeztette (ApCsel 12)." },
+      { g:"Apostolok", q:"Jakab (az Úr testvére)", a:"A jeruzsálemi gyülekezet vezetője, az apostoli zsinat elnöke (ApCsel 15; 21)." },
+      { g:"Apostolok", q:"Mátyás", a:"Sorsvetéssel választott apostol Júdás Iskariótes helyére (ApCsel 1)." },
+      { g:"Apostolok", q:"Barnabás", a:"Ciprusi lévita, Pál pártfogója és első missziói útitársa." },
+      { g:"Apostolok", q:"Anániás és Szafira", a:"Házaspár, aki hazudott a Szentléleknek a birtokeladásnál és meghalt (ApCsel 5)." },
+      { g:"Misszió", q:"István", a:"A hét diakónus egyike, az első keresztény vértanú (ApCsel 6–7)." },
+      { g:"Misszió", q:"Fülöp (evangélista)", a:"Szamáriában hirdette az igét, megkeresztelte az etióp kincstárnokot (ApCsel 8)." },
+      { g:"Misszió", q:"Simon mágus", a:"Szamáriai varázsló, aki pénzen akarta megvenni a Lélek hatalmát (ApCsel 8)." },
+      { g:"Misszió", q:"Kornéliusz", a:"Római százados Cézáreában, az első nem zsidó megtért (ApCsel 10)." },
+      { g:"Misszió", q:"Agabusz", a:"Próféta, aki éhínséget és Pál megkötözését jövendölte meg." },
+      { g:"Pál", q:"Pál (Saul)", a:"A pogányok apostola, három missziói út után fogolyként Rómába jut." },
+      { g:"Pál", q:"Szilás", a:"Pál társa a második missziói úton (ApCsel 16)." },
+      { g:"Pál", q:"Timóteus", a:"Lisztai tanítvány, Pál egyik legközelebbi munkatársa." },
+      { g:"Pál", q:"Akvila és Priszcilla", a:"Sátorkészítő házaspár Korinthusban és Efézusban; Apollóst is tanították." },
+      { g:"Pál", q:"Apollós", a:"Alexandriai, ékesszóló tanító (ApCsel 18)." },
+      { g:"Pál", q:"Lídia", a:"Bíborárusnő Filippiben, Európa első megtértjeinek egyike." },
+      { g:"Pál", q:"Lukács", a:"Orvos és Pál útitársa, az ApCsel szerzője." },
+      { g:"Róma", q:"Gamaliel", a:"Farizeus törvénytudó, aki óvatosságra intette a Nagytanácsot (ApCsel 5)." },
+      { g:"Róma", q:"Heródes Agrippa I.", a:"Júdea királya, aki kivégeztette Jakabot (ApCsel 12)." },
+      { g:"Róma", q:"Sergius Paulus", a:"Ciprus római helytartója, aki hitt Pál tanításának (ApCsel 13)." },
+      { g:"Róma", q:"Gallió", a:"Akhája helytartója, aki elutasította a Pál elleni vádakat (ApCsel 18)." },
+      { g:"Róma", q:"Antonius Félix & Porcius Festus", a:"Cézáreai római helytartók Pál fogsága idején (ApCsel 24–25)." },
+      { g:"Róma", q:"Heródes Agrippa II. & Bereniké", a:"Hallgatták Pál védőbeszédét Cézáreában (ApCsel 25–26)." },
+      { g:"Róma", q:"Juliusz & Publiusz", a:"Római százados a hajóúton, illetve Málta elöljárója (ApCsel 27–28)." }
+    ];
+
+    const learned = new Set(JSON.parse(localStorage.getItem("apcsel_learned") || "[]"));
+    let idx = 0, flipped = false;
+
+    const el = id => document.getElementById(id);
+    function filtered() {
+      const q = el("search").value.trim().toLowerCase();
+      const g = el("group").value;
+      return CARDS.filter(c => (g === "all" || c.g === g) && (!q || (c.q + " " + c.a).toLowerCase().includes(q)));
+    }
+    function render() {
+      const list = filtered();
+      if (!list.length) { el("front").textContent = "Nincs találat"; el("back").style.display="none"; return; }
+      idx = ((idx % list.length) + list.length) % list.length;
+      const c = list[idx];
+      el("tag").textContent = c.g;
+      el("front").textContent = c.q;
+      el("back").textContent = c.a;
+      el("back").style.display = flipped ? "block" : "none";
+      el("hint").textContent = flipped ? "Koppints a névhez" : "Koppints a válaszhoz";
+      el("progress").textContent = `${idx + 1}/${list.length} • Megtanult: ${learned.size}/${CARDS.length}`;
+      const mark = el("mark");
+      mark.textContent = learned.has(c.q) ? "✓ Tanult" : "Megtanultam";
+      mark.className = learned.has(c.q) ? "done" : "";
+    }
+    el("card").onclick = () => { flipped = !flipped; render(); };
+    el("next").onclick = () => { idx++; flipped = false; render(); };
+    el("prev").onclick = () => { idx--; flipped = false; render(); };
+    el("mark").onclick = () => {
+      const list = filtered(); if (!list.length) return;
+      const key = list[idx].q;
+      learned.has(key) ? learned.delete(key) : learned.add(key);
+      localStorage.setItem("apcsel_learned", JSON.stringify([...learned]));
+      render();
+    };
+    el("search").oninput = el("group").onchange = () => { idx = 0; flipped = false; render(); };
+    render();
+  </script>
+</body>
+</html>
